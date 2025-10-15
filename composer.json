@@ -1,0 +1,42 @@
+{
+    "name": "goletter/hyperf-traits",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "goletter",
+            "email": "goletter@outlook.com"
+        }
+    ],
+    "keywords": [
+        "php",
+        "hyperf",
+        "resource"
+    ],
+    "description": "A hyperf extension package with custom traits",
+    "autoload": {
+        "psr-4": {
+            "Goletter\\Traits\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Goletter\\Traits\\Tests\\": "tests/"
+        }
+    },
+    "require": {
+        "php": ">=8.2",
+        "hyperf/database": "~3.1.0",
+        "hyperf/db-connection": "~3.1.0"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "co-phpunit -c phpunit.xml --colors=always",
+        "analyse": "phpstan analyse --memory-limit 300M -l 5 ./src",
+        "cs-fix": "php-cs-fixer fix $1"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

@@ -3,7 +3,7 @@
 ## 安装
 
 ```
-composer require goletter/laravel-traits
+composer require goletter/hyperf-traits
 ```
 
 ## 简介

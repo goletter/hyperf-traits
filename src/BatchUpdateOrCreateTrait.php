@@ -23,7 +23,7 @@ trait BatchUpdateOrCreateTrait
      * @param array $uniqueKeys 唯一键
      * @param array $updateColumns 更新字段
      */
-    public function batchUpdateOrCreate(string $table, array $data, array $uniqueKeys, array $updateColumns)
+    public static function batchUpdateOrCreate(string $table, array $data, array $uniqueKeys, array $updateColumns)
     {
         if (empty($data)) return;
 

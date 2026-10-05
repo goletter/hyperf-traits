@@ -26,6 +26,7 @@
     },
     "require": {
         "php": ">=8.2",
+        "goletter/hyperf-utils": "^1.10",
         "hyperf/database": "~3.1.0",
         "hyperf/db-connection": "~3.1.0"
     },

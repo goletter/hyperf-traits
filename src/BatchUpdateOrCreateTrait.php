@@ -11,7 +11,9 @@ declare(strict_types=1);
  */
 namespace Goletter\Traits;
 
+use Hyperf\Coroutine\Coroutine;
 use Hyperf\DbConnection\Db;
+use PDOException;
 
 trait BatchUpdateOrCreateTrait
 {
@@ -35,39 +37,59 @@ trait BatchUpdateOrCreateTrait
         }
         $data = array_values($uniqueMap);
 
-        // 2️⃣ 构造 SQL
-        $columns = array_keys($data[0]);
-        $values = [];
-        foreach ($data as $row) {
-            $rowValues = [];
-            foreach ($columns as $col) {
-                $value = $row[$col];
-                if (is_string($value)) {
-                    $rowValues[] = "'" . addslashes($value) . "'";
-                } elseif (is_null($value)) {
-                    $rowValues[] = 'NULL';
-                } else {
-                    $rowValues[] = $value;
+        // 按唯一键统一获取锁的顺序，减少并发批次之间的交叉等待。
+        usort($data, static function (array $left, array $right) use ($uniqueKeys): int {
+            foreach ($uniqueKeys as $key) {
+                $comparison = strcmp((string) ($left[$key] ?? ''), (string) ($right[$key] ?? ''));
+                if ($comparison !== 0) {
+                    return $comparison;
                 }
             }
-            $values[] = '(' . implode(',', $rowValues) . ')';
+            return 0;
+        });
+
+        // 标识符交给数据库 Grammar 引用，所有数据通过绑定参数传递。
+        $connection = Db::connection();
+        $grammar = $connection->getQueryGrammar();
+        $columns = array_keys($data[0]);
+        $bindings = [];
+        $values = [];
+        foreach ($data as $row) {
+            foreach ($columns as $column) {
+                $bindings[] = $row[$column];
+            }
+            $values[] = '(' . implode(',', array_fill(0, count($columns), '?')) . ')';
         }
 
-        // 3️⃣ 构造更新字段
         $updates = [];
-        foreach ($updateColumns as $col) {
-            $updates[] = "$col=VALUES($col)";
+        foreach ($updateColumns as $column) {
+            $wrapped = $grammar->wrap($column);
+            $updates[] = "$wrapped=VALUES($wrapped)";
         }
 
-        // 4️⃣ 拼接 SQL 并执行
         $sql = sprintf(
-            "INSERT INTO %s (%s) VALUES %s ON DUPLICATE KEY UPDATE %s",
-            $table,
-            implode(',', $columns),
+            'INSERT INTO %s (%s) VALUES %s ON DUPLICATE KEY UPDATE %s',
+            $grammar->wrapTable($table),
+            implode(',', $grammar->wrapArray($columns)),
             implode(',', $values),
             implode(',', $updates)
         );
 
-        Db::getPdo()->exec($sql);
+        $pdo = $connection->getPdo();
+        // 外层事务遇到死锁必须由调用方整体重试，不能只重试当前语句。
+        $inTransaction = $pdo->inTransaction();
+        for ($attempt = 1; $attempt <= 5; ++$attempt) {
+            try {
+                $connection->affectingStatement($sql, $bindings);
+                return;
+            } catch (PDOException $exception) {
+                if ($inTransaction || (int) ($exception->errorInfo[1] ?? 0) !== 1213 || $attempt === 5) {
+                    throw $exception;
+                }
+
+                // 自动提交语句死锁回滚后，指数退避加随机抖动再重试。
+                Coroutine::sleep((50 * (2 ** ($attempt - 1)) + random_int(0, 50)) / 1000);
+            }
+        }
     }
 }
